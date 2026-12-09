@@ -1,6 +1,6 @@
 --!strict
 -- Server/MeteorSpawner.luau
--- Spawns 3D glowing meteors streaking from the sky into the Center Impact Crater
+-- Spawns 3D glowing meteors across all 5 progressive Biomes (further = rarer & bigger!)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -21,10 +21,10 @@ local activeCount = 0
 local function rollRarity(luckMult: number): string
 	local weights = {
 		{ Name = "Common",    Weight = Config.Rarities.Common.Weight },
-		{ Name = "Rare",      Weight = Config.Rarities.Rare.Weight * math.pow(luckMult, 0.45) },
-		{ Name = "Epic",      Weight = Config.Rarities.Epic.Weight * math.pow(luckMult, 0.65) },
-		{ Name = "Legendary", Weight = Config.Rarities.Legendary.Weight * math.pow(luckMult, 0.85) },
-		{ Name = "Mythic",    Weight = Config.Rarities.Mythic.Weight * math.pow(luckMult, 0.95) },
+		{ Name = "Rare",      Weight = Config.Rarities.Rare.Weight * math.pow(luckMult, 0.5) },
+		{ Name = "Epic",      Weight = Config.Rarities.Epic.Weight * math.pow(luckMult, 0.7) },
+		{ Name = "Legendary", Weight = Config.Rarities.Legendary.Weight * math.pow(luckMult, 0.9) },
+		{ Name = "Mythic",    Weight = Config.Rarities.Mythic.Weight * math.pow(luckMult, 1.0) },
 		{ Name = "Secret",    Weight = Config.Rarities.Secret.Weight * luckMult },
 	}
 	local total = 0
@@ -60,20 +60,24 @@ function MeteorSpawner.SpawnOne()
 		return
 	end
 
-	local luckMult = if MeteorSpawner.IsShowerActive then Config.SHOWER_LUCK_MULT else 1.0
-	local rarity = rollRarity(luckMult)
+	-- Pick a random biome along the 5-zone corridor
+	local biome = Config.Biomes[math.random(1, #Config.Biomes)]
+	local zStart = -((biome.Index - 1) * Config.ZONE_LENGTH)
+	local landX = math.random(-math.floor(Config.CORRIDOR_WIDTH / 2 - 12), math.floor(Config.CORRIDOR_WIDTH / 2 - 12))
+	local landZ = zStart - math.random(12, Config.ZONE_LENGTH - 12)
+
+	local showerMult = if MeteorSpawner.IsShowerActive then Config.SHOWER_LUCK_MULT else 1.0
+	local rarity = rollRarity(biome.LuckBonus * showerMult)
 	local pool = Meteors.GetByRarity(rarity)
 	local def = pool[math.random(1, #pool)]
 	local mutation = rollMutation(MeteorSpawner.IsShowerActive)
 	local mutDef = Config.Mutations[mutation] or Config.Mutations.Normal
 
-	local angle = math.random() * math.pi * 2
-	local dist = math.random() * (Config.CRATER_RADIUS - 10)
-	local landPos = Vector3.new(math.cos(angle) * dist, def.Size * 0.5 + 1.0, math.sin(angle) * dist)
-	local skyPos = landPos + Vector3.new(math.random(-25, 25), 110, math.random(-25, 25))
+	local landPos = Vector3.new(landX, def.Size * 0.5 + 0.5, landZ)
+	local skyPos = landPos + Vector3.new(math.random(-20, 20), 115, math.random(-20, 20))
 
 	local orb = Instance.new("Part")
-	orb.Name = "CraterMeteor_" .. def.Id
+	orb.Name = "CorridorMeteor_" .. def.Id
 	orb.Shape = Enum.PartType.Ball
 	orb.Size = Vector3.new(def.Size, def.Size, def.Size)
 	orb.Position = skyPos
@@ -85,8 +89,7 @@ function MeteorSpawner.SpawnOne()
 
 	activeCount += 1
 
-	-- Streak down from the sky!
-	local fallTween = TweenService:Create(orb, TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+	local fallTween = TweenService:Create(orb, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 		Position = landPos,
 	})
 	fallTween:Play()
@@ -101,7 +104,7 @@ function MeteorSpawner.SpawnOne()
 		local costText = if def.BuyCost > 0 then ("$" .. def.BuyCost) else "FREE"
 
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.new(0, 200, 0, 58)
+		bb.Size = UDim2.new(0, 210, 0, 58)
 		bb.StudsOffset = Vector3.new(0, def.Size * 0.7 + 2, 0)
 		bb.AlwaysOnTop = true
 		bb.Parent = orb
@@ -119,7 +122,7 @@ function MeteorSpawner.SpawnOne()
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = if def.BuyCost > 0 then ("Buy ($" .. def.BuyCost .. ")") else "Grab Meteor"
 		prompt.ObjectText = mutTag .. def.Name
-		prompt.HoldDuration = 0.35
+		prompt.HoldDuration = 0.3
 		prompt.MaxActivationDistance = 12
 		prompt.Parent = orb
 
@@ -142,7 +145,7 @@ function MeteorSpawner.SpawnOne()
 
 		if Config.Rarities[def.Rarity].Announce then
 			Remotes.GetEvent("ServerAlert"):FireAllClients(
-				string.format("☄️ %s %s%s JUST LANDED IN THE CRATER!", string.upper(def.Rarity), mutTag, def.Name)
+				string.format("☄️ %s %s%s LANDED IN %s!", string.upper(def.Rarity), mutTag, def.Name, biome.Name)
 			)
 		end
 

@@ -1,7 +1,6 @@
 --!strict
 -- Server/MapBuilder.luau
--- Procedurally builds the 3D Neon Sci-Fi Space Arena:
--- Center Impact Crater + 8 Player Space Bases (Pedestals, Laser Shield, Energy Core, Cash Pad)
+-- Builds the BIG Multi-Biome Corridor Map + Safe Zone + 8 Player Bases + Cosmic Portal
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -42,7 +41,7 @@ end
 
 local function makeBillboard(parent: BasePart, text: string, offsetY: number, color: Color3?): TextLabel
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.new(0, 220, 0, 52)
+	bb.Size = UDim2.new(0, 240, 0, 56)
 	bb.StudsOffset = Vector3.new(0, offsetY, 0)
 	bb.AlwaysOnTop = true
 	bb.Parent = parent
@@ -65,179 +64,178 @@ function MapBuilder.Build(): { BasePlot }
 		existing:Destroy()
 	end
 
-	-- Sci-fi space atmosphere
-	Lighting.ClockTime = 21
-	Lighting.Ambient = Color3.fromRGB(55, 55, 95)
-	Lighting.OutdoorAmbient = Color3.fromRGB(70, 65, 115)
+	-- Bright vibrant daytime sky (matches reference!)
+	Lighting.ClockTime = 14
+	Lighting.Ambient = Color3.fromRGB(140, 145, 165)
 
 	local root = Instance.new("Folder")
 	root.Name = "StealAMeteor"
 	root.Parent = workspace
 
-	-- Main Space Platform
+	local width = Config.CORRIDOR_WIDTH
+	local wallH = Config.WALL_HEIGHT
+
+	-- 1. SAFE ZONE (Z: 0 to +SAFE_ZONE_LENGTH)
+	local safeZ = Config.SAFE_ZONE_LENGTH / 2
 	makePart({
-		Name = "ArenaFloor",
-		Size = Vector3.new(440, 6, 440),
-		Position = Vector3.new(0, -3, 0),
-		Color = Color3.fromRGB(18, 20, 42),
-		Material = Enum.Material.SmoothPlastic,
+		Name = "SafeZoneFloor",
+		Size = Vector3.new(width + 60, 4, Config.SAFE_ZONE_LENGTH),
+		Position = Vector3.new(0, -2, safeZ),
+		Color = Color3.fromRGB(85, 220, 115),
 	}, root)
 
-	-- Center Impact Crater
-	local craterFolder = Instance.new("Folder")
-	craterFolder.Name = "ImpactCrater"
-	craterFolder.Parent = root
-
-	local craterDisc = makePart({
-		Name = "CraterFloor",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(1.5, Config.CRATER_RADIUS * 2, Config.CRATER_RADIUS * 2),
-		CFrame = CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(32, 22, 68),
+	-- Safe Zone Divider Line at Z = 0
+	local safeLine = makePart({
+		Name = "SafeZoneLine",
+		Size = Vector3.new(width, 0.4, 3),
+		Position = Vector3.new(0, 0.2, 0),
+		Color = Color3.fromRGB(56, 200, 255),
 		Material = Enum.Material.Neon,
-		Transparency = 0.25,
-	}, craterFolder)
-	makeBillboard(craterDisc, "☄️ IMPACT CRATER — GRAB METEORS!", 14, Color3.fromRGB(255, 195, 90))
+	}, root)
+	makeBillboard(safeLine, "🛡️ SAFE ZONE — BRING METEORS HERE!", 6, Color3.fromRGB(120, 240, 255))
 
-	-- Build 8 Space Bases in a ring facing the center crater
+	-- 2. BIG 5-BIOME CORRIDOR (stretching along -Z!)
+	for _, biome in ipairs(Config.Biomes) do
+		local zStart = -((biome.Index - 1) * Config.ZONE_LENGTH)
+		local zCenter = zStart - (Config.ZONE_LENGTH / 2)
+
+		local zoneFloor = makePart({
+			Name = "BiomeFloor_" .. biome.Id,
+			Size = Vector3.new(width, 4, Config.ZONE_LENGTH),
+			Position = Vector3.new(0, -2, zCenter),
+			Color = biome.FloorColor,
+		}, root)
+		makeBillboard(zoneFloor, string.format("☄️ %s (%.0fx Luck)", biome.Name, biome.LuckBonus), 10, Color3.new(1, 1, 1))
+
+		-- Left & Right Canyon Walls
+		makePart({
+			Name = "LeftWall_" .. biome.Id,
+			Size = Vector3.new(8, wallH, Config.ZONE_LENGTH),
+			Position = Vector3.new(-(width / 2) - 4, wallH / 2 - 2, zCenter),
+			Color = biome.WallColor,
+		}, root)
+		makePart({
+			Name = "RightWall_" .. biome.Id,
+			Size = Vector3.new(8, wallH, Config.ZONE_LENGTH),
+			Position = Vector3.new((width / 2) + 4, wallH / 2 - 2, zCenter),
+			Color = biome.WallColor,
+		}, root)
+	end
+
+	-- Giant Cosmic Portal Arch at the very end of Zone 5!
+	local endZ = -(#Config.Biomes * Config.ZONE_LENGTH)
+	local portalArch = makePart({
+		Name = "CosmicPortalArch",
+		Size = Vector3.new(width, 36, 10),
+		Position = Vector3.new(0, 18, endZ),
+		Color = Color3.fromRGB(125, 60, 255),
+		Material = Enum.Material.Neon,
+		Transparency = 0.2,
+	}, root)
+	makeBillboard(portalArch, "🌌 COSMIC ABYSS PORTAL — 1/1M SECRETS!", 22, Color3.fromRGB(0, 255, 215))
+
+	-- 3. 8 PLAYER SPACE BASES lined up in the SAFE ZONE (4 on Left, 4 on Right)
 	local plots: { BasePlot } = {}
 	local baseColors = {
-		Color3.fromRGB(56, 182, 255),
-		Color3.fromRGB(255, 85, 145),
-		Color3.fromRGB(255, 195, 50),
-		Color3.fromRGB(165, 90, 255),
-		Color3.fromRGB(60, 235, 160),
-		Color3.fromRGB(255, 120, 55),
-		Color3.fromRGB(90, 240, 255),
-		Color3.fromRGB(255, 95, 220),
+		Color3.fromRGB(56, 182, 255), Color3.fromRGB(255, 85, 145),
+		Color3.fromRGB(255, 195, 50), Color3.fromRGB(165, 90, 255),
+		Color3.fromRGB(60, 235, 160), Color3.fromRGB(255, 120, 55),
+		Color3.fromRGB(90, 240, 255), Color3.fromRGB(255, 95, 220),
 	}
 
 	for i = 1, Config.NUM_BASES do
-		local angle = ((i - 1) / Config.NUM_BASES) * math.pi * 2
-		local pos = Vector3.new(math.cos(angle) * Config.BASE_RING_RADIUS, 0, math.sin(angle) * Config.BASE_RING_RADIUS)
-		local centerCF = CFrame.lookAt(pos, Vector3.new(0, 0, 0))
+		local side = if i <= 4 then -1 else 1
+		local rowIdx = if i <= 4 then i else (i - 4)
+		local bx = side * 62
+		local bz = 14 + (rowIdx - 1) * 22
+		local centerCF = CFrame.lookAt(Vector3.new(bx, 0, bz), Vector3.new(0, 0, bz))
 		local accent = baseColors[i]
 
 		local baseFolder = Instance.new("Folder")
 		baseFolder.Name = "SpaceBase_" .. i
 		baseFolder.Parent = root
 
-		-- Base Floor
 		makePart({
 			Name = "BaseFloor",
-			Size = Vector3.new(44, 2, 48),
+			Size = Vector3.new(20, 1.5, 24),
 			CFrame = centerCF * CFrame.new(0, 0.5, 0),
-			Color = Color3.fromRGB(28, 32, 58),
+			Color = Color3.fromRGB(32, 36, 62),
 		}, baseFolder)
 
-		-- Back, Left, Right Walls
-		makePart({
-			Name = "BackWall",
-			Size = Vector3.new(44, 14, 2),
-			CFrame = centerCF * CFrame.new(0, 8, 23),
-			Color = Color3.fromRGB(24, 28, 52),
-		}, baseFolder)
-		makePart({
-			Name = "LeftWall",
-			Size = Vector3.new(2, 14, 48),
-			CFrame = centerCF * CFrame.new(-21, 8, 0),
-			Color = Color3.fromRGB(24, 28, 52),
-		}, baseFolder)
-		makePart({
-			Name = "RightWall",
-			Size = Vector3.new(2, 14, 48),
-			CFrame = centerCF * CFrame.new(21, 8, 0),
-			Color = Color3.fromRGB(24, 28, 52),
-		}, baseFolder)
-
-		-- Neon Roof Arch + Owner Sign
 		local arch = makePart({
 			Name = "FrontArch",
-			Size = Vector3.new(44, 2.5, 2.5),
-			CFrame = centerCF * CFrame.new(0, 15, -23),
+			Size = Vector3.new(20, 2, 2),
+			CFrame = centerCF * CFrame.new(0, 12, -11),
 			Color = accent,
 			Material = Enum.Material.Neon,
 		}, baseFolder)
-		local signLabel = makeBillboard(arch, "EMPTY SPACE BASE #" .. i, 5, accent)
+		local signLabel = makeBillboard(arch, "EMPTY BASE #" .. i, 4, accent)
 
-		-- Laser Shield Barrier (Doorway)
 		local shieldBarrier = makePart({
 			Name = "LaserShield",
-			Size = Vector3.new(40, 13, 1.2),
-			CFrame = centerCF * CFrame.new(0, 7.5, -23),
+			Size = Vector3.new(19, 11, 1),
+			CFrame = centerCF * CFrame.new(0, 6, -11),
 			Color = Color3.fromRGB(0, 225, 255),
 			Material = Enum.Material.ForceField,
 			Transparency = 1,
 			CanCollide = false,
 		}, baseFolder)
 
-		-- Shield Console
 		local console = makePart({
 			Name = "ShieldConsole",
-			Size = Vector3.new(3, 4.5, 2),
-			CFrame = centerCF * CFrame.new(-16, 3.2, -18),
+			Size = Vector3.new(2.5, 4, 2),
+			CFrame = centerCF * CFrame.new(-7.5, 2.5, -8),
 			Color = Color3.fromRGB(0, 200, 255),
 			Material = Enum.Material.Neon,
 		}, baseFolder)
-		makeBillboard(console, "🛡️ SHIELD CONSOLE", 4, Color3.fromRGB(120, 235, 255))
-
 		local shieldPrompt = Instance.new("ProximityPrompt")
-		shieldPrompt.ActionText = "Lock Laser Shield"
+		shieldPrompt.ActionText = "Lock Shield"
 		shieldPrompt.ObjectText = "Shield Console"
 		shieldPrompt.HoldDuration = 0
-		shieldPrompt.MaxActivationDistance = 12
+		shieldPrompt.MaxActivationDistance = 10
 		shieldPrompt.Parent = console
 
-		-- Energy Core (Clicker Station!)
 		local energyCore = makePart({
 			Name = "EnergyCore",
 			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(5.5, 5.5, 5.5),
-			CFrame = centerCF * CFrame.new(0, 5.5, -8),
+			Size = Vector3.new(4, 4, 4),
+			CFrame = centerCF * CFrame.new(0, 4, -5),
 			Color = Color3.fromRGB(255, 160, 40),
 			Material = Enum.Material.Neon,
 		}, baseFolder)
-		makeBillboard(energyCore, "⚡ CLICK ENERGY CORE!", 5, Color3.fromRGB(255, 225, 95))
-
 		local coreClick = Instance.new("ClickDetector")
-		coreClick.MaxActivationDistance = 24
+		coreClick.MaxActivationDistance = 20
 		coreClick.Parent = energyCore
 
-		-- Cash Collector Pad
 		local cashPad = makePart({
 			Name = "CashCollector",
-			Size = Vector3.new(10, 1, 6),
-			CFrame = centerCF * CFrame.new(13, 1.6, -18),
+			Size = Vector3.new(7, 1, 5),
+			CFrame = centerCF * CFrame.new(6, 1.4, -8),
 			Color = Color3.fromRGB(60, 255, 140),
 			Material = Enum.Material.Neon,
 		}, baseFolder)
-		local cashLabel = makeBillboard(cashPad, "🪙 COLLECT: $0", 4.5, Color3.fromRGB(110, 255, 165))
+		local cashLabel = makeBillboard(cashPad, "🪙 $0", 4, Color3.fromRGB(110, 255, 165))
 
-		-- 6 Starter Meteor Pedestals (2 rows of 3)
 		local pedestals = {}
 		for slot = 1, Config.STARTER_PEDESTALS do
-			local col = ((slot - 1) % 3) - 1 -- -1, 0, 1
-			local row = math.floor((slot - 1) / 3) -- 0, 1
+			local col = ((slot - 1) % 3) - 1
+			local row = math.floor((slot - 1) / 3)
 			local ped = makePart({
 				Name = "Pedestal_" .. slot,
-				Size = Vector3.new(6, 2, 6),
-				CFrame = centerCF * CFrame.new(col * 12, 2, 4 + row * 12),
-				Color = Color3.fromRGB(50, 56, 92),
+				Size = Vector3.new(4.5, 1.6, 4.5),
+				CFrame = centerCF * CFrame.new(col * 6, 1.6, 2 + row * 7),
+				Color = Color3.fromRGB(52, 58, 96),
 			}, baseFolder)
 
 			local stealPrompt = Instance.new("ProximityPrompt")
 			stealPrompt.ActionText = "Steal Meteor!"
 			stealPrompt.ObjectText = "Pedestal #" .. slot
 			stealPrompt.HoldDuration = 1.2
-			stealPrompt.MaxActivationDistance = 10
+			stealPrompt.MaxActivationDistance = 9
 			stealPrompt.Enabled = false
 			stealPrompt.Parent = ped
 
-			table.insert(pedestals, {
-				Part = ped,
-				Prompt = stealPrompt,
-				Orb = nil,
-			})
+			table.insert(pedestals, { Part = ped, Prompt = stealPrompt, Orb = nil })
 		end
 
 		table.insert(plots, {
