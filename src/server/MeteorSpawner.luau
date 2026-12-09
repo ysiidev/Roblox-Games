@@ -1,6 +1,6 @@
 --!strict
 -- Server/MeteorSpawner.luau
--- Spawns 3D glowing meteors across all 5 progressive Biomes (further = rarer & bigger!)
+-- Spawns 3D glowing meteors streaking from the sky onto the Central Meteor Spawn platform
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -56,28 +56,25 @@ local function rollMutation(isShower: boolean): string
 end
 
 function MeteorSpawner.SpawnOne()
-	if activeCount >= Config.MAX_CRATER_METEORS then
+	if activeCount >= 14 then
 		return
 	end
 
-	-- Pick a random biome along the 5-zone corridor
-	local biome = Config.Biomes[math.random(1, #Config.Biomes)]
-	local zStart = -((biome.Index - 1) * Config.ZONE_LENGTH)
-	local landX = math.random(-math.floor(Config.CORRIDOR_WIDTH / 2 - 12), math.floor(Config.CORRIDOR_WIDTH / 2 - 12))
-	local landZ = zStart - math.random(12, Config.ZONE_LENGTH - 12)
-
 	local showerMult = if MeteorSpawner.IsShowerActive then Config.SHOWER_LUCK_MULT else 1.0
-	local rarity = rollRarity(biome.LuckBonus * showerMult)
+	local rarity = rollRarity(showerMult)
 	local pool = Meteors.GetByRarity(rarity)
 	local def = pool[math.random(1, #pool)]
 	local mutation = rollMutation(MeteorSpawner.IsShowerActive)
 	local mutDef = Config.Mutations[mutation] or Config.Mutations.Normal
 
-	local landPos = Vector3.new(landX, def.Size * 0.5 + 0.5, landZ)
+	-- Land on the Central Meteor Spawn ring (radius 16 to 38 around the monument)
+	local angle = math.random() * math.pi * 2
+	local dist = 16 + math.random() * 22
+	local landPos = Vector3.new(math.cos(angle) * dist, def.Size * 0.5 + 1.2, math.sin(angle) * dist)
 	local skyPos = landPos + Vector3.new(math.random(-20, 20), 115, math.random(-20, 20))
 
 	local orb = Instance.new("Part")
-	orb.Name = "CorridorMeteor_" .. def.Id
+	orb.Name = "CentralMeteor_" .. def.Id
 	orb.Shape = Enum.PartType.Ball
 	orb.Size = Vector3.new(def.Size, def.Size, def.Size)
 	orb.Position = skyPos
@@ -145,7 +142,7 @@ function MeteorSpawner.SpawnOne()
 
 		if Config.Rarities[def.Rarity].Announce then
 			Remotes.GetEvent("ServerAlert"):FireAllClients(
-				string.format("☄️ %s %s%s LANDED IN %s!", string.upper(def.Rarity), mutTag, def.Name, biome.Name)
+				string.format("☄️ %s %s%s JUST LANDED AT THE CENTRAL SPAWN!", string.upper(def.Rarity), mutTag, def.Name)
 			)
 		end
 
